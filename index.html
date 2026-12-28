@@ -20,6 +20,11 @@ dl{border-top:1px solid var(--ink)}dl div,.progress div{display:flex;justify-con
 .schedule h2{margin-bottom:5px}.year{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 6px;padding:4px 0}.year+.year{border-top:1px solid var(--line)}
 .round{border:1px solid #a1ab9f;border-radius:5px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;line-height:20px}.round.elapsed{background:#deeadf;color:var(--ink);border-color:#8ba895}.round.current{border:2px solid var(--green);line-height:18px;font-weight:800;color:var(--ink)}
 .note{font-size:12px;color:var(--muted);margin-top:6px}
+form label,.date-field input{min-inline-size:0}
+.date-field input{max-inline-size:100%;-webkit-appearance:none;appearance:none}
+@media(max-width:480px){
+  form{grid-template-columns:minmax(0,1fr);gap:8px}
+}
 input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 </style>
 </head>
