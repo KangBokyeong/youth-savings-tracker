@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>청년미래적금</title>
+<style>
+:root{color-scheme:light;--ink:#133b29;--muted:#506458;--line:#c4cabf;--paper:#fcf9f0;--green:#245941}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px clamp(12px,5vw,22px) 20px}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(25px,8vw,34px);letter-spacing:-.06em;margin-bottom:12px}h2{font-size:18px}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:15px}
+label{display:block;font-weight:700}
+input{display:block;width:100%;min-width:0;min-height:44px;margin-top:4px;padding:6px 8px;border:1px solid #859487;border-radius:8px;background:transparent;color:inherit;font:16px system-ui}
+.date-field{position:relative}.date-field:not(.filled):not(:focus-within) input{color:transparent}.date-field span{position:absolute;left:9px;bottom:12px;color:var(--muted);font-weight:400;pointer-events:none}.date-field.filled span,.date-field:focus-within span{display:none}
+.total,.progress,.schedule{border-top:1px solid var(--ink);padding-top:10px}.total{padding-bottom:10px}output{font-variant-numeric:tabular-nums}.total output{display:block;font-size:clamp(34px,10vw,49px);font-weight:800;letter-spacing:-.05em}
+dl{border-top:1px solid var(--ink)}dl div,.progress div{display:flex;justify-content:space-between;gap:6px}dl div{padding:5px 0;border-bottom:1px solid var(--line)}dt{font-weight:650}dd{white-space:nowrap}
+.progress{border-top:0;padding-bottom:10px;font-weight:700}progress{display:block;width:100%;height:8px;margin-top:5px;accent-color:var(--green)}
+.schedule h2{margin-bottom:5px}.year{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 6px;padding:4px 0}.year+.year{border-top:1px solid var(--line)}
+.round{border:1px solid #a1ab9f;border-radius:5px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums;font-size:13px;line-height:20px}.round.elapsed{background:#deeadf;color:var(--ink);border-color:#8ba895}.round.current{border:2px solid var(--green);line-height:18px;font-weight:800;color:var(--ink)}
+.note{font-size:12px;color:var(--muted);margin-top:6px}
+.monthly p{min-height:44px;display:flex;align-items:center;margin-top:4px;font-weight:750}
+form label,.date-field input{min-inline-size:0}
+.date-field input{max-inline-size:100%;-webkit-appearance:none;appearance:none}
+@media(max-width:480px){
+  form{grid-template-columns:minmax(0,1fr);gap:8px}
+}
+input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>청년미래적금</h1>
+<form id="settings">
+<label class="date-field">첫 납입일<input id="first" type="date"><span aria-hidden="true">선택하세요</span></label>
+<div class="monthly"><strong>월 납입액</strong><p>500,000원</p></div>
+</form>
+<section aria-label="납입 현황">
+<div class="total"><h2>누적 납입 예정액</h2><output id="total">— 원</output></div>
+<dl>
+<div><dt>현재 회차</dt><dd><output id="current">— 회</output></dd></div>
+<div><dt>다음 납입일</dt><dd><output id="next">—</output></dd></div>
+<div><dt>만기 예정일</dt><dd><output id="maturity">—</output></dd></div>
+<div><dt>만기까지 남은 일수</dt><dd><output id="days">— 일</output></dd></div>
+</dl>
+<div class="progress"><div><span>진행률</span><output id="percentage">—%</output></div><progress id="progress" max="36" value="0" aria-label="일정 진행률"></progress></div>
+</section>
+<section class="schedule" aria-labelledby="rounds-title">
+<h2 id="rounds-title">회차 현황</h2>
+<div id="rounds"></div>
+<p class="note">채운 칸은 지난 회차, 테두리가 굵은 칸은 현재 회차예요. 진행률과 금액은 납입 일정 기준이에요.</p>
+<p class="note" id="save-status" hidden role="status"></p>
+</section>
+</main>
+<script>
+const periods = 36;
+const monthlyAmount = 500000;
+const key = "youth-future-savings-v1";
+const get = id => document.getElementById(id);
+const dateFormatter = new Intl.DateTimeFormat("ko-KR", {year:"numeric", month:"2-digit", day:"2-digit", timeZone:"UTC"});
+const numberFormatter = new Intl.NumberFormat("ko-KR");
+const cells = [];
+for (let year = 0; year < periods / 12; year++) {
+  const row = document.createElement("div");
+  row.className = "year";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", (year + 1) + "년차");
+  for (let month = 1; month <= 12; month++) {
+    const cell = document.createElement("span");
+    const number = year * 12 + month;
+    cell.className = "round";
+    cell.textContent = String(number).padStart(2, "0");
+    row.append(cell);
+    cells.push(cell);
+  }
+  get("rounds").append(row);
+}
+function addMonths(date, months) {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay)));
+}
+function calculate(first, today) {
+  const maturity = addMonths(first, periods);
+  const schedule = cells.map((_, index) => addMonths(first, index));
+  const nextIndex = schedule.findIndex(date => date > today);
+  const current = nextIndex < 0 ? periods : nextIndex;
+  return {maturity, current, nextDate:schedule[nextIndex], remaining:Math.max(0, (maturity - today) / 86400000)};
+}
+function render() {
+  const first = new Date(get("first").value + "T00:00:00Z");
+  const valid = Number.isFinite(+first) && first.getUTCFullYear() >= 1900;
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const result = valid ? calculate(first, today) : null;
+  const current = result?.current ?? 0;
+  get("first").parentElement.classList.toggle("filled", Boolean(get("first").value));
+  get("total").textContent = result ? numberFormatter.format(current * monthlyAmount) + "원" : "— 원";
+  get("current").textContent = result ? current + " / " + periods + "회" : "— 회";
+  get("next").textContent = result?.nextDate ? dateFormatter.format(result.nextDate) : result ? "예정 없음" : "—";
+  get("maturity").textContent = result ? dateFormatter.format(result.maturity) : "—";
+  get("days").textContent = result ? numberFormatter.format(result.remaining) + "일" : "— 일";
+  get("percentage").textContent = result ? Math.round(current / periods * 100) + "%" : "—%";
+  get("progress").value = current;
+  cells.forEach((cell, index) => {
+    const isCurrent = index + 1 === current;
+    const isPast = index + 1 < current;
+    const status = !result ? "" : isCurrent ? " · 현재" : isPast ? " · 지난 회차" : " · 예정";
+    cell.className = "round" + (isCurrent ? " current" : isPast ? " elapsed" : "");
+    cell.setAttribute("aria-label", (index + 1) + "회차" + status);
+  });
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify({first:get("first").value}));
+  } catch {
+    get("save-status").hidden = false;
+    get("save-status").textContent = "이 브라우저에서는 입력값을 저장할 수 없어요.";
+  }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved) {
+    get("first").value = saved.first;
+  }
+} catch {}
+get("settings").addEventListener("submit", event => event.preventDefault());
+get("settings").addEventListener("input", () => {render(); save();});
+window.addEventListener("pageshow", render);
+render();
+</script>
+</body>
+</html>
